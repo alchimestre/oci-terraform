@@ -142,7 +142,7 @@ resource "oci_core_instance" "free_instance" {
   // A1 capacity rotates between ADs and fault domains; the capacity report
   // above picks the first AD (and FD, when reported) that has capacity now.
   count               = 1
-  availability_domain = try(local.a1_ads[0], "")
+  availability_domain = try(local.a1_ads[0], data.oci_identity_availability_domains.ads.availability_domains[0].name)
   fault_domain        = local.a1_fd != "" ? local.a1_fd : null
   compartment_id      = var.compartment_ocid
   display_name        = "freeInstance${count.index}"
@@ -170,10 +170,8 @@ resource "oci_core_instance" "free_instance" {
   }
 
   lifecycle {
-    precondition {
-      condition     = length(local.a1_ads) > 0
-      error_message = "Out of host capacity: no availability domain in ${var.region} currently has capacity for ${var.instance_shape} (${var.instance_ocpus} OCPU / ${var.instance_shape_config_memory_in_gbs} GB). setup.sh will retry."
-    }
+    // Placement and image are create-time picks; without this, capacity rotation or a newer image replaces the VM.
+    ignore_changes = [availability_domain, fault_domain, source_details[0].source_id]
   }
 }
 
@@ -208,7 +206,7 @@ data "oci_core_images" "images" {
 // VNIC data sources
 data "oci_core_vnic_attachments" "app_vnics" {
   compartment_id      = var.compartment_ocid
-  availability_domain = try(local.a1_ads[0], "")
+  availability_domain = oci_core_instance.free_instance[0].availability_domain
   instance_id         = oci_core_instance.free_instance[0].id
 }
 
